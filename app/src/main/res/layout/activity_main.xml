@@ -24,14 +24,15 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/tvSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="v0.2 · 每 1000 ms 采样一次"
+            android:text="v0.3 · 每 1000 ms 采样一次"
             android:textColor="#6B7280"
             android:textSize="12sp" />
 
-        <!-- 1. 电流（附实时功率，保持界面仍为四项） -->
+        <!-- 1. 电流与功率 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -66,6 +67,15 @@
                 android:text="实时功率：采样中…"
                 android:textColor="#4B5563"
                 android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvAverageValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="最近平均：采样中…"
+                android:textColor="#374151"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- 2. 电压 -->
@@ -123,7 +133,115 @@
                 android:textSize="26sp"
                 android:textStyle="bold" />
         </LinearLayout>
-        <!-- 4. 机型 -->
+
+        <!-- 4. 基线 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#FFFFFF"
+            android:elevation="1dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="基线（减去底噪，估算增量功耗）"
+                android:textColor="#6B7280"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvBaselineValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="未设置基线"
+                android:textColor="#111827"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvDeltaValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="较基线：—"
+                android:textColor="#374151"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnSetBaseline"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="记录当前为基线" />
+
+                <Button
+                    android:id="@+id/btnClearBaseline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="清除" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 5. 记录与导出 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#FFFFFF"
+            android:elevation="1dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="数据记录"
+                android:textColor="#6B7280"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvRecordStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="未开始记录"
+                android:textColor="#111827"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnRecordToggle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="开始记录" />
+
+                <Button
+                    android:id="@+id/btnExportCsv"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="导出 CSV" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 6. 机型 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
