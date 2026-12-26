@@ -24,7 +24,6 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.io.OutputStreamWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,7 +45,6 @@ class MainActivity : Activity() {
     private lateinit var tvRecordStatus: TextView
     private lateinit var btnRecordToggle: Button
     private lateinit var btnViewRecords: Button
-    private lateinit var btnExportCsv: Button
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var samplerSession: SamplerSession? = null
@@ -57,10 +55,8 @@ class MainActivity : Activity() {
     private var baselinePowerWatts: Double? = null
 
     private var isRecording = false
-    private val recordedRows = mutableListOf<String>()
     private val displayRows = mutableListOf<String>()
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-    private val fileNameFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,7 +78,6 @@ class MainActivity : Activity() {
         tvRecordStatus = findViewById(R.id.tvRecordStatus)
         btnRecordToggle = findViewById(R.id.btnRecordToggle)
         btnViewRecords = findViewById(R.id.btnViewRecords)
-        btnExportCsv = findViewById(R.id.btnExportCsv)
 
         btnSetBaseline.setOnClickListener { setBaselineFromAverage() }
         btnClearBaseline.setOnClickListener {
@@ -92,7 +87,6 @@ class MainActivity : Activity() {
         }
         btnRecordToggle.setOnClickListener { toggleRecording() }
         btnViewRecords.setOnClickListener { showRecordsDialog() }
-        btnExportCsv.setOnClickListener { exportCsv() }
 
         updateBaselineUi(null)
         updateRecordUi()
@@ -114,30 +108,6 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
-    }
-
-    @Deprecated("Activity result API without AndroidX")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_EXPORT_CSV) return
-        if (resultCode != RESULT_OK || data?.data == null) return
-
-        try {
-            contentResolver.openOutputStream(data.data!!)?.use { out ->
-                OutputStreamWriter(out, Charsets.UTF_8).use { writer ->
-                    writer.write("\uFEFF")
-                    writer.write(CSV_HEADER)
-                    writer.write("\n")
-                    recordedRows.forEach { row ->
-                        writer.write(row)
-                        writer.write("\n")
-                    }
-                }
-            } ?: throw IllegalStateException("无法打开输出文件")
-            Toast.makeText(this, "CSV 已导出：${recordedRows.size} 条", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "导出失败：${e.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun applySystemBarInsets(root: View) {
@@ -371,13 +341,12 @@ class MainActivity : Activity() {
 
     private fun toggleRecording() {
         if (!isRecording) {
-            recordedRows.clear()
             displayRows.clear()
             isRecording = true
             Toast.makeText(this, "开始记录，每秒 1 条", Toast.LENGTH_SHORT).show()
         } else {
             isRecording = false
-            Toast.makeText(this, "已停止，共 ${recordedRows.size} 条", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "已停止，共 ${displayRows.size} 条", Toast.LENGTH_SHORT).show()
         }
         updateRecordUi()
     }
@@ -385,12 +354,11 @@ class MainActivity : Activity() {
     private fun updateRecordUi() {
         btnRecordToggle.text = if (isRecording) "停止记录" else "开始记录"
         tvRecordStatus.text = when {
-            isRecording -> "记录中：${recordedRows.size} 条（每秒 1 条）"
-            recordedRows.isEmpty() -> "未开始记录"
-            else -> "已停止，共 ${recordedRows.size} 条，可在 app 内查看或导出 CSV"
+            isRecording -> "记录中：${displayRows.size} 条（每秒 1 条）"
+            displayRows.isEmpty() -> "未开始记录"
+            else -> "已停止，共 ${displayRows.size} 条，可查看记录"
         }
-        btnViewRecords.isEnabled = recordedRows.isNotEmpty()
-        btnExportCsv.isEnabled = recordedRows.isNotEmpty()
+        btnViewRecords.isEnabled = displayRows.isNotEmpty()
     }
 
     private fun showRecordsDialog() {
@@ -400,8 +368,8 @@ class MainActivity : Activity() {
         }
         val recent = displayRows.takeLast(300)
         val body = buildString {
-            append("共 ${recordedRows.size} 条")
-            if (recordedRows.size > recent.size) append("，下面显示最后 ${recent.size} 条")
+            append("共 ${displayRows.size} 条")
+            if (displayRows.size > recent.size) append("，下面显示最后 ${recent.size} 条")
             append("\n\n")
             append(recent.joinToString("\n"))
         }
@@ -419,16 +387,17 @@ class MainActivity : Activity() {
             .setTitle("记录预览")
             .setView(scrollView)
             .setNegativeButton("关闭", null)
-            .setPositiveButton("复制 CSV", null)
+            .setPositiveButton("复制记录", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val csv = CSV_HEADER + "\n" + recordedRows.joinToString("\n")
+                val text = "Powerbench 记录（${displayRows.size} 条）\n" +
+                    displayRows.joinToString("\n")
                 val clipboard = getSystemService(ClipboardManager::class.java)
-                clipboard.setPrimaryClip(ClipData.newPlainText("Powerbench CSV", csv))
+                clipboard.setPrimaryClip(ClipData.newPlainText("Powerbench 记录", text))
                 Toast.makeText(
                     this,
-                    "已复制 ${recordedRows.size} 条 CSV 到剪贴板",
+                    "已复制 ${displayRows.size} 条记录到剪贴板",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -438,56 +407,24 @@ class MainActivity : Activity() {
 
     private fun appendRecord(sample: Sample, powerWatts: Double?) {
         if (!isRecording) return
-        if (recordedRows.size >= MAX_RECORD_ROWS) {
+        if (displayRows.size >= MAX_RECORD_ROWS) {
             isRecording = false
             Toast.makeText(this, "已达到 ${MAX_RECORD_ROWS} 条上限，自动停止记录", Toast.LENGTH_LONG).show()
             updateRecordUi()
             return
         }
 
-        val currentMa = sample.currentMicroAmps?.let {
-            String.format(Locale.US, "%.3f", it / 1000.0)
-        }.orEmpty()
-        val voltageMv = if (sample.voltageMilliVolts != Integer.MIN_VALUE) {
-            sample.voltageMilliVolts.toString()
-        } else {
-            ""
-        }
-        val power = powerWatts?.let {
-            String.format(Locale.US, "%.3f", it)
-        }.orEmpty()
-        val direction = powerWatts?.let { directionLabel(it) }.orEmpty()
-        val brightnessRaw = if (sample.brightness != Integer.MIN_VALUE) {
-            sample.brightness.toString()
-        } else {
-            ""
-        }
-        val brightnessPct = if (sample.brightness != Integer.MIN_VALUE) {
-            (sample.brightness * 100f / 255f).toInt().coerceIn(0, 100).toString()
-        } else {
-            ""
-        }
-
-        val fields = listOf(
-            timeFormat.format(Date(sample.timestampMs)),
-            sample.timestampMs.toString(),
-            currentMa,
-            voltageMv,
-            power,
-            direction,
-            brightnessRaw,
-            brightnessPct,
-            if (sample.onPower) "1" else "0",
-            csvEscape(sample.model)
-        )
-        recordedRows.add(fields.joinToString(","))
-
         val timeShort = timeFormat.format(Date(sample.timestampMs)).substring(11)
         val currentText = sample.currentMicroAmps?.let { formatCurrent(it) } ?: "—"
-        val voltageText = if (voltageMv.isNotEmpty()) "$voltageMv mV" else "—"
+        val voltageText = if (sample.voltageMilliVolts != Integer.MIN_VALUE) {
+            "${sample.voltageMilliVolts} mV"
+        } else {
+            "—"
+        }
         val powerText = powerWatts?.let { formatPower(it) } ?: "—"
-        val brightnessText = if (brightnessRaw.isNotEmpty()) {
-            "$brightnessRaw（$brightnessPct%）"
+        val brightnessText = if (sample.brightness != Integer.MIN_VALUE) {
+            val pct = (sample.brightness * 100f / 255f).toInt().coerceIn(0, 100)
+            "${sample.brightness}（$pct%）"
         } else {
             "—"
         }
@@ -496,31 +433,6 @@ class MainActivity : Activity() {
             "$timeShort | $currentText | $voltageText | $powerText | 亮度 $brightnessText | $powerState"
         )
         updateRecordUi()
-    }
-
-    private fun csvEscape(value: String): String {
-        if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-            return "\"${value.replace("\"", "\"\"")}\""
-        }
-        return value
-    }
-
-    private fun exportCsv() {
-        if (recordedRows.isEmpty()) {
-            Toast.makeText(this, "还没有记录，先点“开始记录”", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val fileName = "powerbench_${fileNameFormat.format(Date())}.csv"
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/csv"
-            putExtra(Intent.EXTRA_TITLE, fileName)
-        }
-        try {
-            startActivityForResult(intent, REQUEST_EXPORT_CSV)
-        } catch (e: Exception) {
-            Toast.makeText(this, "无法打开导出页面：${e.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun render(sample: Sample) {
@@ -537,7 +449,7 @@ class MainActivity : Activity() {
 
         addToRolling(sample, powerWatts)
 
-        tvSubtitle.text = "v0.3.1 · 每 1000 ms 采样一次 · " +
+        tvSubtitle.text = "v0.3.2 · 每 1000 ms 采样一次 · " +
             if (sample.onPower) "已接电源" else "使用电池"
 
         tvCurrentValue.text = if (sample.currentMicroAmps != null) {
@@ -600,9 +512,6 @@ class MainActivity : Activity() {
         private const val SAMPLE_INTERVAL_MS = 1000L
         private const val ROLLING_WINDOW = 10
         private const val MAX_RECORD_ROWS = 3600
-        private const val REQUEST_EXPORT_CSV = 1001
         private const val UNSUPPORTED_TEXT = "不支持"
-        private const val CSV_HEADER =
-            "time,epoch_ms,current_mA,voltage_mV,power_W,direction,brightness_raw,brightness_pct,on_power,model"
     }
 }
