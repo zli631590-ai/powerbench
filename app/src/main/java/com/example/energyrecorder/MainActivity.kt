@@ -1,9 +1,13 @@
 package com.example.energyrecorder
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -11,11 +15,13 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.OutputStreamWriter
@@ -39,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var btnClearBaseline: Button
     private lateinit var tvRecordStatus: TextView
     private lateinit var btnRecordToggle: Button
+    private lateinit var btnViewRecords: Button
     private lateinit var btnExportCsv: Button
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -51,6 +58,7 @@ class MainActivity : Activity() {
 
     private var isRecording = false
     private val recordedRows = mutableListOf<String>()
+    private val displayRows = mutableListOf<String>()
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
     private val fileNameFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
@@ -73,6 +81,7 @@ class MainActivity : Activity() {
         btnClearBaseline = findViewById(R.id.btnClearBaseline)
         tvRecordStatus = findViewById(R.id.tvRecordStatus)
         btnRecordToggle = findViewById(R.id.btnRecordToggle)
+        btnViewRecords = findViewById(R.id.btnViewRecords)
         btnExportCsv = findViewById(R.id.btnExportCsv)
 
         btnSetBaseline.setOnClickListener { setBaselineFromAverage() }
@@ -82,6 +91,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "基线已清除", Toast.LENGTH_SHORT).show()
         }
         btnRecordToggle.setOnClickListener { toggleRecording() }
+        btnViewRecords.setOnClickListener { showRecordsDialog() }
         btnExportCsv.setOnClickListener { exportCsv() }
 
         updateBaselineUi(null)
@@ -362,6 +372,7 @@ class MainActivity : Activity() {
     private fun toggleRecording() {
         if (!isRecording) {
             recordedRows.clear()
+            displayRows.clear()
             isRecording = true
             Toast.makeText(this, "开始记录，每秒 1 条", Toast.LENGTH_SHORT).show()
         } else {
@@ -376,9 +387,53 @@ class MainActivity : Activity() {
         tvRecordStatus.text = when {
             isRecording -> "记录中：${recordedRows.size} 条（每秒 1 条）"
             recordedRows.isEmpty() -> "未开始记录"
-            else -> "已停止，共 ${recordedRows.size} 条，可导出 CSV"
+            else -> "已停止，共 ${recordedRows.size} 条，可在 app 内查看或导出 CSV"
         }
+        btnViewRecords.isEnabled = recordedRows.isNotEmpty()
         btnExportCsv.isEnabled = recordedRows.isNotEmpty()
+    }
+
+    private fun showRecordsDialog() {
+        if (displayRows.isEmpty()) {
+            Toast.makeText(this, "还没有记录，先点“开始记录”", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val recent = displayRows.takeLast(300)
+        val body = buildString {
+            append("共 ${recordedRows.size} 条")
+            if (recordedRows.size > recent.size) append("，下面显示最后 ${recent.size} 条")
+            append("\n\n")
+            append(recent.joinToString("\n"))
+        }
+        val padding = (16 * resources.displayMetrics.density).toInt()
+        val content = TextView(this).apply {
+            text = body
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor("#111827"))
+            setPadding(padding, padding / 2, padding, padding / 2)
+            setTextIsSelectable(true)
+        }
+        val scrollView = ScrollView(this).apply { addView(content) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("记录预览")
+            .setView(scrollView)
+            .setNegativeButton("关闭", null)
+            .setPositiveButton("复制 CSV", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val csv = CSV_HEADER + "\n" + recordedRows.joinToString("\n")
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                clipboard.setPrimaryClip(ClipData.newPlainText("Powerbench CSV", csv))
+                Toast.makeText(
+                    this,
+                    "已复制 ${recordedRows.size} 条 CSV 到剪贴板",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        dialog.show()
     }
 
     private fun appendRecord(sample: Sample, powerWatts: Double?) {
@@ -426,6 +481,20 @@ class MainActivity : Activity() {
             csvEscape(sample.model)
         )
         recordedRows.add(fields.joinToString(","))
+
+        val timeShort = timeFormat.format(Date(sample.timestampMs)).substring(11)
+        val currentText = sample.currentMicroAmps?.let { formatCurrent(it) } ?: "—"
+        val voltageText = if (voltageMv.isNotEmpty()) "$voltageMv mV" else "—"
+        val powerText = powerWatts?.let { formatPower(it) } ?: "—"
+        val brightnessText = if (brightnessRaw.isNotEmpty()) {
+            "$brightnessRaw（$brightnessPct%）"
+        } else {
+            "—"
+        }
+        val powerState = if (sample.onPower) "接电源" else "电池"
+        displayRows.add(
+            "$timeShort | $currentText | $voltageText | $powerText | 亮度 $brightnessText | $powerState"
+        )
         updateRecordUi()
     }
 
@@ -468,7 +537,7 @@ class MainActivity : Activity() {
 
         addToRolling(sample, powerWatts)
 
-        tvSubtitle.text = "v0.3 · 每 1000 ms 采样一次 · " +
+        tvSubtitle.text = "v0.3.1 · 每 1000 ms 采样一次 · " +
             if (sample.onPower) "已接电源" else "使用电池"
 
         tvCurrentValue.text = if (sample.currentMicroAmps != null) {
