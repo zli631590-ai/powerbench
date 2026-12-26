@@ -16,6 +16,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.TextView
 import java.util.Locale
+import kotlin.math.abs
 
 class MainActivity : Activity() {
 
@@ -145,10 +146,21 @@ class MainActivity : Activity() {
     }
 
     private fun readSample(): Sample {
-        val currentMicroAmps = runCatching {
+        val rawCurrent = runCatching {
             getSystemService(BatteryManager::class.java)
                 .getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         }.getOrDefault(Integer.MIN_VALUE)
+
+        // 统一成：正数 = 放电（耗电），负数 = 充电。
+        // 真我/OPPO/一加（ColorOS）实测返回 mA，且放电为正、充电为负；
+        // 标准 Android 接口返回 µA，充电为正、放电为负。
+        val currentMicroAmps: Long? = if (rawCurrent == Integer.MIN_VALUE) {
+            null
+        } else if (isColorOsDevice()) {
+            rawCurrent.toLong() * 1000L
+        } else {
+            -rawCurrent.toLong()
+        }
 
         val voltageMilliVolts = runCatching {
             registerReceiver(
@@ -174,12 +186,27 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun isColorOsDevice(): Boolean {
+        return listOf(Build.MANUFACTURER, Build.BRAND).any { name ->
+            val normalized = name.orEmpty().lowercase(Locale.US)
+            normalized == "realme" || normalized == "oppo" || normalized == "oneplus"
+        }
+    }
+
+    private fun formatCurrent(currentMicroAmps: Long): String {
+        return if (abs(currentMicroAmps) >= 1_000_000L) {
+            String.format(Locale.US, "%.3f A", currentMicroAmps / 1_000_000.0)
+        } else {
+            String.format(Locale.US, "%.1f mA", currentMicroAmps / 1000.0)
+        }
+    }
+
     private fun render(sample: Sample) {
-        val currentSupported = sample.currentMicroAmps != Integer.MIN_VALUE
+        val currentSupported = sample.currentMicroAmps != null
         val voltageSupported = sample.voltageMilliVolts != Integer.MIN_VALUE
 
-        tvCurrentValue.text = if (currentSupported) {
-            "${sample.currentMicroAmps} µA"
+        tvCurrentValue.text = if (sample.currentMicroAmps != null) {
+            formatCurrent(sample.currentMicroAmps)
         } else {
             UNSUPPORTED_TEXT
         }
@@ -190,11 +217,16 @@ class MainActivity : Activity() {
             UNSUPPORTED_TEXT
         }
 
-        tvPowerValue.text = if (currentSupported && voltageSupported) {
+        tvPowerValue.text = if (sample.currentMicroAmps != null && voltageSupported) {
             // P(W) = I(µA) × U(mV) / 1_000_000_000
             val powerWatts = sample.currentMicroAmps.toDouble() *
                 sample.voltageMilliVolts.toDouble() / 1_000_000_000.0
-            "实时功率：${String.format(Locale.US, "%.3f W", powerWatts)}"
+            val direction = when {
+                abs(powerWatts) < 0.0005 -> "待机/平衡"
+                powerWatts > 0 -> "放电"
+                else -> "充电"
+            }
+            "实时功率：${String.format(Locale.US, "%.3f W", abs(powerWatts))}（$direction）"
         } else {
             "实时功率：$UNSUPPORTED_TEXT"
         }
@@ -209,7 +241,7 @@ class MainActivity : Activity() {
     }
 
     private data class Sample(
-        val currentMicroAmps: Int,
+        val currentMicroAmps: Long?,
         val voltageMilliVolts: Int,
         val brightness: Int,
         val model: String

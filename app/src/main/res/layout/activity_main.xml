@@ -27,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="v0.1 · 每 1000 ms 采样一次"
+            android:text="v0.2 · 每 1000 ms 采样一次"
             android:textColor="#6B7280"
             android:textSize="12sp" />
 
