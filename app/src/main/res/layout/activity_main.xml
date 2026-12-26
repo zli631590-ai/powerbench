@@ -28,9 +28,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="v0.3.2 · 每 1000 ms 采样一次"
+            android:text="v0.4 · 每 1000 ms 采样一次"
             android:textColor="#6B7280"
             android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnOpenBenchmark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="芯片能效跑分 →" />
 
         <!-- 1. 电流与功率 -->
         <LinearLayout

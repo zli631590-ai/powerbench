@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var tvDeltaValue: TextView
     private lateinit var btnSetBaseline: Button
     private lateinit var btnClearBaseline: Button
+    private lateinit var btnOpenBenchmark: Button
     private lateinit var tvRecordStatus: TextView
     private lateinit var btnRecordToggle: Button
     private lateinit var btnViewRecords: Button
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         tvDeltaValue = findViewById(R.id.tvDeltaValue)
         btnSetBaseline = findViewById(R.id.btnSetBaseline)
         btnClearBaseline = findViewById(R.id.btnClearBaseline)
+        btnOpenBenchmark = findViewById(R.id.btnOpenBenchmark)
         tvRecordStatus = findViewById(R.id.tvRecordStatus)
         btnRecordToggle = findViewById(R.id.btnRecordToggle)
         btnViewRecords = findViewById(R.id.btnViewRecords)
@@ -87,6 +89,9 @@ class MainActivity : Activity() {
         }
         btnRecordToggle.setOnClickListener { toggleRecording() }
         btnViewRecords.setOnClickListener { showRecordsDialog() }
+        btnOpenBenchmark.setOnClickListener {
+            startActivity(Intent(this, BenchmarkActivity::class.java))
+        }
 
         updateBaselineUi(null)
         updateRecordUi()
@@ -449,7 +454,7 @@ class MainActivity : Activity() {
 
         addToRolling(sample, powerWatts)
 
-        tvSubtitle.text = "v0.3.2 · 每 1000 ms 采样一次 · " +
+        tvSubtitle.text = "v0.4 · 每 1000 ms 采样一次 · " +
             if (sample.onPower) "已接电源" else "使用电池"
 
         tvCurrentValue.text = if (sample.currentMicroAmps != null) {
